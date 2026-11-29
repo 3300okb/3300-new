@@ -12,7 +12,7 @@ import CopyCode from '@/components/CopyCode.vue'
 
 <template>
   <ArticleHeader
-    title="codex-to-claude-handoff-setup-prompt"
+    title="cli-catchup-setup-prompt"
     :update-date="metadata.updateDate"
   />
 

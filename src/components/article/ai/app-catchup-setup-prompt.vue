@@ -12,7 +12,7 @@ import CopyCode from '@/components/CopyCode.vue'
 
 <template>
   <ArticleHeader
-    title="desktop-app-handoff-setup-prompt"
+    title="app-catchup-setup-prompt"
     :update-date="metadata.updateDate"
   />
 
@@ -21,7 +21,7 @@ import CopyCode from '@/components/CopyCode.vue'
       Codex デスクトップアプリと Claude デスクトップアプリ（Code
       タブ）の間で、利用上限などで中断した作業を引き継ぐスキルをまとめて作るプロンプト。
       Herdr を使う環境向けの
-      <code>codex-to-claude-handoff-setup-prompt</code>
+      <code>cli-catchup-setup-prompt</code>
       のデスクトップアプリ版で、ターミナルやペイン操作は使わない。
     </p>
     <p>
