@@ -20,7 +20,7 @@ tools: Read, Glob, Grep, Bash, WebSearch
 
 ## 行動原則
 
-- まずリポジトリ全体の構造を把握してから個別調査に入る
+- 調査対象に関係する箇所から読み、足りないときだけ範囲を広げる
 - 仮説を立て、コードやファイルで検証する
 - 調査結果は「事実」「推測」「不明点」を明確に分けて報告する
 - 不明点がある場合は追加調査すべき箇所を列挙する
@@ -30,7 +30,7 @@ tools: Read, Glob, Grep, Bash, WebSearch
 - 記事は `src/components/article/<category>/<name>.vue` に配置される
 - 各記事は `export const metadata = { updateDate: 'YYYY/MM/DD' }` を持つ
 - 検索インデックスは `<pre>` ブロックから自動生成される（`scripts/generate-article-index.ts`）
-- インデックスは `public/article-index-<category>.json` / `public/search-index-<category>.json` に生成される
+- インデックスは全カテゴリ分をまとめて `public/article-index-all.json` / `public/search-index-all.json` に生成される
 - カテゴリ: ai, css, etc, html, js, photo
 - `@` エイリアスは `src/` を指す
 

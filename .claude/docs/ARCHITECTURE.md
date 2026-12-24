@@ -21,11 +21,11 @@
 │   │   ├── SwitchBox.vue          # トグルスイッチUI
 │   │   └── article/               # 記事コンテンツ（カテゴリ別）
 │   │       ├── ai/                # AI関連記事
-│   │       ├── css/               # CSS関連記事（26件）
-│   │       ├── etc/               # その他記事（32件）
-│   │       ├── html/              # HTML関連記事（10件）
-│   │       ├── js/                # JavaScript関連記事（27件）
-│   │       └── photo/             # 写真関連記事（5件）
+│   │       ├── css/               # CSS関連記事
+│   │       ├── etc/               # その他記事
+│   │       ├── html/              # HTML関連記事
+│   │       ├── js/                # JavaScript関連記事
+│   │       └── photo/             # 写真関連記事
 │   ├── composables/
 │   │   ├── useArticleIndex.ts     # 記事インデックスの fetch・管理
 │   │   ├── useGlobalHeaderLogic.ts  # グローバルヘッダーのロジック
@@ -35,7 +35,7 @@
 │       └── scrollToPreElement.ts  # 検索結果の pre 要素へスクロール
 ├── scripts/
 │   ├── generate-article-index.ts  # 記事インデックス生成スクリプト
-│   ├── font-subset.ts             # フォントサブセット生成
+│   ├── build-sample-tailwind.ts   # public/sample/ 用の Tailwind CSS 生成
 │   ├── markuplint-changed.ts      # 変更ファイルのみ markuplint 実行
 │   └── check-title-mismatch.ts   # 記事タイトル不一致チェック
 ├── public/
@@ -47,6 +47,7 @@
 ├── .github/
 │   └── workflows/
 │       ├── deploy.yml             # main プッシュ時に rsync でサーバーデプロイ
+│       ├── claude-review.yml      # PR コメント @claude-review で Claude Code レビュー
 │       └── codex-review.yml       # PR コメント @codex review で OpenAI Codex レビュー
 ├── vite.config.ts                 # Vite設定（チャンク分割、エイリアス）
 ├── tsconfig.json / tsconfig.app.json / tsconfig.node.json
@@ -101,17 +102,16 @@ App.vue（状態管理: selectedCategory / selectedArticle）
 
 - **デプロイ先**: SSH/rsync で接続するリモートサーバー（詳細は GitHub Secrets 管理）
 - **CI/CD**: GitHub Actions
-- **コードレビュー**: OpenAI Codex（PR コメントトリガー）
+- **コードレビュー**: Claude Code / OpenAI Codex（どちらも PR コメントトリガー）
 
 ## ビルド・チャンク戦略
 
-Vite の `manualChunks` でカテゴリ別に記事チャンクを分割:
+Vite の `manualChunks` で `node_modules` だけを分割:
 
 - `vendor-router` - vue-router
 - `vendor-query` - @tanstack/vue-query
 - `vendor-swiper` - swiper
+- `vendor-typescript` / `vendor-typescript-lib` - TypeScript コンパイラと lib（playground 記事を開いたときだけ読み込む）
 - `vendor` - その他 node_modules
-- `articles-js` - js カテゴリ記事
-- `articles-css` - css カテゴリ記事
-- `articles-etc` - etc カテゴリ記事
-- `articles-other` - その他カテゴリ記事
+
+記事は `manualChunks` で指定せず、記事ごとの動的 import チャンクに任せる（カテゴリ単位でまとめると、1 記事を開くだけでカテゴリ全体を読み込むため）。

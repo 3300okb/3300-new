@@ -29,7 +29,7 @@ researcher の調査結果をもとに「何をどの順序で実装するか」
 
 - 新規記事追加後は `npm run index:generate` の実行が必要
 - ビルド前に `npm run check`（lint + markuplint + prettier check）が自動実行される
-- チャンク分割設定（`vite.config.ts`）は記事カテゴリ単位（articles-js, articles-css, articles-etc, articles-other）
+- `vite.config.ts` の `manualChunks` は `node_modules` だけが対象。記事は 1 記事ごとの動的 import チャンクになる
 - `src/components/GlobalHeader.vue` は `vue/no-v-html` ルールが除外されている（DOMPurify使用）
 - 記事コンポーネントは `vue/multi-word-component-names` ルールが除外されている
 
