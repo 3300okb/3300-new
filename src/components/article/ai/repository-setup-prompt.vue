@@ -880,8 +880,8 @@ deny() {
   exit 0
 }
 
-# 例: 生成物ディレクトリの削除をブロック（rm -fr / rm -r -f の表記ゆれも拾う。実プロジェクトに合わせて調整）
-if printf '%s' "$cmd" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+){1,3}(\./)?(dist|build)([[:space:]/]|$)'; then
+# 例: 生成物ディレクトリの削除をブロック（rm -fr / rm -r -f の表記ゆれ、複数の対象、直後の ; や &amp;&amp; も拾う。実プロジェクトに合わせて調整）
+if printf '%s' "$cmd" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)+([^;&amp;|[:space:]]+[[:space:]]+)*(\./)?(dist|build)([[:space:]/;&amp;|)]|$)'; then
   deny "生成物ディレクトリは手で消さない（ビルドスクリプトが管理）"
 fi
 
@@ -962,7 +962,11 @@ exit 2
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/guard.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/guard.sh",
+            "onFailure": "block"
+          }
         ]
       }
     ],
@@ -987,6 +991,7 @@ exit 2
 
 - `permissions.deny` は Phase 0 の機密ファイルに合わせて調整する（`.env.example` のような共有用の雛形まで塞がない）
 - hook のパスは cwd の移動に耐えるよう `$CLAUDE_PROJECT_DIR` 経由で指定する
+- `guard.sh` の `"onFailure": "block"` は、スクリプトが無い・異常終了・タイムアウトのときにコマンドを素通しせず止める指定（Claude Code 2.1.295 以降。Stop には効かない）
 - 重い実装が中心のリポジトリなら、チーム共通の既定として effort を上げてよい。
   ほかのモデルまで上がらないよう、モデル単位で指定する：
   `"modelSettings": { "claude-opus-5-6": { "effortLevel": "high" } }`（`low` / `medium` / `high` / `xhigh`。`max` は指定できない）。
