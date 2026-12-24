@@ -71,7 +71,7 @@ AskUserQuestion で次をまとめて聞いてください。
   - `https://code.claude.com/docs/en/hooks`
   - `https://learn.chatgpt.com/docs/hooks`
 - **Claude Code のコマンド**（commands 記事用）:
-  - `https://code.claude.com/docs/en/slash-commands`、`cli-reference`、`interactive-mode`
+  - `https://code.claude.com/docs/en/commands`、`cli-reference`、`interactive-mode`
   - Claude Code の CHANGELOG（`https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md`）。記事の `updateDate` 以降の版を読む
   - 手元の `claude --version` / `claude --help`
 - **サードパーティのブログは参考程度にとどめる。** config のキーや hooks の書式が公式と食い違うことがあった。
@@ -131,7 +131,7 @@ npx prettier --write public/*.json
 ```
 
 `index:generate` は末尾の改行を付けずに出力するため、prettier を通さないと全カテゴリのインデックスに差分が出ます。
-コミットするのは、変更した記事と `public/*-ai.json` の差分だけです。
+コミットするのは、変更した記事と `public/article-index-all.json` / `public/search-index-all.json` の差分だけです。
 
 コミットメッセージは英語の命令形で件名 1 行（例: `brush up setup-prompt articles for <models>`）。
 PR 本文は日本語で、概要・変更点・確認・参考（出典 URL）を書きます。
