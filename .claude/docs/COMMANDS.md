@@ -7,7 +7,7 @@ npm run dev
 ```
 
 - Vite 開発サーバーを起動する
-- 事前に `npm run index:generate` が自動実行される（`predev` フック）
+- 事前に記事インデックス生成とサンプル用 Tailwind のビルドが自動実行される（`predev` フック）
 - デフォルトポート: 5173
 
 ## ビルド
@@ -16,7 +16,8 @@ npm run dev
 npm run build
 ```
 
-- 事前に `npm run check`（lint + markuplint + prettier check）と `npm run index:generate` と `npm run subset`（フォントサブセット）が自動実行される（`prebuild` フック）
+- 事前に記事インデックス生成、サンプル用 Tailwind のビルド、`prettier --write .` が自動実行される（`prebuild` フック。未整形のファイルは書き換わる）
+- `npm run check`（lint + markuplint + prettier check）を実行する
 - `vue-tsc -b` で TypeScript 型チェックを実施
 - Vite でプロダクションビルドを実行し、`dist/` に出力する
 
@@ -64,11 +65,11 @@ npm run fix
 ## その他
 
 ```bash
-npm run subset
+npm run tailwind:sample
 ```
 
-- フォントサブセット処理（`scripts/font-subset.ts`）
-- ビルド前に自動実行される
+- `public/sample/` 用の Tailwind CSS を生成する（`scripts/build-sample-tailwind.ts`）
+- `npm run dev` / `npm run build` の前に自動実行される
 
 ```bash
 npm run title
