@@ -35,3 +35,24 @@ rm -rf "$HOME"
 rm -rf "${HOME}"
 rm -rf "/"
 rm -rf "./build"
+git -C /tmp/x push origin main
+git -C . push --force origin feat
+git --no-pager push origin main
+git -c user.name=x push -f origin feat
+git -C sub add .env
+git -C . status
+git push origin main;
+git push origin main&& echo ok
+git push -f;
+(cd sub && git push origin main)
+git push origin feat;
+git push origin feat && ls -f
+git add .env; git status
+git add .env&&git status
+rm -rf ~;ls
+rm -rf /&& ls
+rm -rf build ~
+rm -rf -- ~
+rm -rf build && ls ~
+rm -rf ./a /tmp/x
+rm -rf ~/work/x

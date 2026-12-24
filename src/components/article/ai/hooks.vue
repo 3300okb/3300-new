@@ -1,6 +1,6 @@
 <script lang="ts">
 export const metadata = {
-  updateDate: '2026/10/09',
+  updateDate: '2026/12/24',
 }
 </script>
 
@@ -21,7 +21,11 @@ import CopyCode from '@/components/CopyCode.vue'
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "bash ~/.claude/hooks/claude-hooks.sh" }
+          {
+            "type": "command",
+            "command": "bash ~/.claude/hooks/claude-hooks.sh",
+            "onFailure": "block"
+          }
         ]
       }
     ],
@@ -82,28 +86,39 @@ case "$EVENT" in
     COMMAND=$(json "d.get('tool_input',{}).get('command','')")
     [ -z "$COMMAND" ] &amp;&amp; exit 0
 
+    # git の検査用に、サブコマンド前のグローバルオプション（-C &lt;dir>・-c k=v・--no-pager 等）を除いた形
+    GCMD=$(printf '%s' "$COMMAND" | sed -E 's/git(([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)|([[:space:]]+--?[a-zA-Z][^[:space:]]*))*[[:space:]]+(push|add|commit)/git \4/g')
+
     # 自動ブロック（policies/security.md と対応）。それ以外の rm -r 等は通常の承認フローに任せる
     # force push は +refspec（git push origin +branch）と短縮フラグの結合（-fu 等）も含む
-    if printf '%s' "$COMMAND" | grep -qE 'git[[:space:]]+push([[:space:]].*)?[[:space:]]((--force|--force-with-lease|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]=]|$)|\+[^[:space:]])'; then
+    if printf '%s' "$GCMD" | grep -qE 'git[[:space:]]+push([[:space:]][^;&amp;|]*)?[[:space:]]((--force|--force-with-lease|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]=;&amp;|)]|$)|\+[^[:space:]])'; then
       deny "force push は禁止です (policies/security.md)"
     fi
-    if printf '%s' "$COMMAND" | grep -qE 'git[[:space:]]+push[[:space:]]+[^;&amp;|]*[[:space:]:+](refs/heads/)?(main|master)([[:space:]]|$)'; then
+    if printf '%s' "$GCMD" | grep -qE 'git[[:space:]]+push[[:space:]]+[^;&amp;|]*[[:space:]:+](refs/heads/)?(main|master)([[:space:];&amp;|)]|$)'; then
       deny "main/master への直接 push は禁止です。PR を作成してください (policies/security.md)"
     fi
     # refspec を省いた push（git push / git push origin）は、main/master 上なら同じく拒否
-    PUSH=$(printf '%s' "$COMMAND" | grep -oE 'git[[:space:]]+push([[:space:]]+[^;&amp;|[:space:]]+)*' | head -1)
+    PUSH=$(printf '%s' "$GCMD" | grep -oE 'git[[:space:]]+push([[:space:]]+[^;&amp;|[:space:]]+)*' | head -1)
     if [ -n "$PUSH" ] &amp;&amp; ! printf '%s' "$PUSH" | grep -q -- '--tags' \
       &amp;&amp; [ "$(printf '%s' "$PUSH" | awk '{n=0; for(i=3;i&lt;=NF;i++) if($i !~ /^-/) n++; print n}')" -le 1 ]; then
-      CWD=$(json "d.get('cwd','')")
-      case "$(git -C "${CWD:-.}" symbolic-ref --short -q HEAD 2>/dev/null)" in
+      # git -C &lt;dir> push は、cwd ではなく &lt;dir> 側のブランチで判定する
+      REPO=$(printf '%s' "$INPUT" | python3 -c '
+import json, os, re, sys
+d = json.load(sys.stdin)
+p = d.get("cwd") or "."
+m = re.search(r"git((?:\s+(?:-[Cc]\s+\S+|--?[a-zA-Z]\S*))*)\s+push", d["tool_input"]["command"])
+for v in re.findall(r"\s-C\s+(\S+)", m.group(1) if m else ""):
+    p = os.path.join(p, os.path.expanduser(os.path.expandvars(v.strip("\"\x27"))))
+print(p)' 2>/dev/null)
+      case "$(git -C "${REPO:-.}" symbolic-ref --short -q HEAD 2>/dev/null)" in
         main|master) deny "main/master への直接 push は禁止です。PR を作成してください (policies/security.md)" ;;
       esac
     fi
     # .env.example など共有用の雛形は対象外
-    if printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qE '(git[[:space:]]+add|git[[:space:]]+commit)[^|;&amp;]*\.env([[:space:]]|$|\.)'; then
+    if printf '%s' "$GCMD" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qE '(git[[:space:]]+add|git[[:space:]]+commit)[^|;&amp;]*\.env([[:space:];&amp;|).]|$)'; then
       deny ".env を stage / commit しないでください (policies/security.md)"
     fi
-    if printf '%s' "$COMMAND" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]+-[a-zA-Z-]+)*[[:space:]]+["'\'']?(/|~|\$HOME|\$\{HOME\})/?\*?["'\'']?([[:space:]]|$)'; then
+    if printf '%s' "$COMMAND" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]+[^;&amp;|[:space:]]+)*[[:space:]]+["'\'']?(/|~|\$HOME|\$\{HOME\})/?\*?["'\'']?([[:space:];&amp;|)]|$)'; then
       deny "/・~・\$HOME を対象にした再帰削除は禁止です (policies/security.md)"
     fi
     if printf '%s' "$COMMAND" | grep -qiE 'drop[[:space:]]+(table|database)'; then
@@ -113,7 +128,7 @@ case "$EVENT" in
     # git commit 前に品質チェック（check スクリプトを持つプロジェクトでのみ実行）
     # グローバルフックなので、package.json に check が無いリポジトリでは誤爆させない
     # git add ... &amp;&amp; git commit のような連結も対象にする
-    if printf '%s' "$COMMAND" | grep -qE '(^|[;&amp;|][[:space:]]*)git[[:space:]]+commit([[:space:]]|$)'; then
+    if printf '%s' "$GCMD" | grep -qE '(^|[;&amp;|][[:space:]]*)git[[:space:]]+commit([[:space:]]|$)'; then
       if [ -f package.json ] &amp;&amp; grep -qE '"check"[[:space:]]*:' package.json; then
         if ! npm run check >/dev/null 2>&amp;1; then
           deny "npm run check が失敗しています。修正してからコミットしてください。"
@@ -237,28 +252,39 @@ case "$EVENT" in
     COMMAND=$(json "d.get('tool_input',{}).get('command','')")
     [ -z "$COMMAND" ] &amp;&amp; exit 0
 
+    # git の検査用に、サブコマンド前のグローバルオプション（-C &lt;dir>・-c k=v・--no-pager 等）を除いた形
+    GCMD=$(printf '%s' "$COMMAND" | sed -E 's/git(([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)|([[:space:]]+--?[a-zA-Z][^[:space:]]*))*[[:space:]]+(push|add|commit)/git \4/g')
+
     # 自動ブロック（policies/security.md と対応）。それ以外の rm -r 等は通常の承認フローに任せる
     # force push は +refspec（git push origin +branch）と短縮フラグの結合（-fu 等）も含む
-    if printf '%s' "$COMMAND" | grep -qE 'git[[:space:]]+push([[:space:]].*)?[[:space:]]((--force|--force-with-lease|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]=]|$)|\+[^[:space:]])'; then
+    if printf '%s' "$GCMD" | grep -qE 'git[[:space:]]+push([[:space:]][^;&amp;|]*)?[[:space:]]((--force|--force-with-lease|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]=;&amp;|)]|$)|\+[^[:space:]])'; then
       deny "force push は禁止です (policies/security.md)"
     fi
-    if printf '%s' "$COMMAND" | grep -qE 'git[[:space:]]+push[[:space:]]+[^;&amp;|]*[[:space:]:+](refs/heads/)?(main|master)([[:space:]]|$)'; then
+    if printf '%s' "$GCMD" | grep -qE 'git[[:space:]]+push[[:space:]]+[^;&amp;|]*[[:space:]:+](refs/heads/)?(main|master)([[:space:];&amp;|)]|$)'; then
       deny "main/master への直接 push は禁止です。PR を作成してください (policies/security.md)"
     fi
     # refspec を省いた push（git push / git push origin）は、main/master 上なら同じく拒否
-    PUSH=$(printf '%s' "$COMMAND" | grep -oE 'git[[:space:]]+push([[:space:]]+[^;&amp;|[:space:]]+)*' | head -1)
+    PUSH=$(printf '%s' "$GCMD" | grep -oE 'git[[:space:]]+push([[:space:]]+[^;&amp;|[:space:]]+)*' | head -1)
     if [ -n "$PUSH" ] &amp;&amp; ! printf '%s' "$PUSH" | grep -q -- '--tags' \
       &amp;&amp; [ "$(printf '%s' "$PUSH" | awk '{n=0; for(i=3;i&lt;=NF;i++) if($i !~ /^-/) n++; print n}')" -le 1 ]; then
-      CWD=$(json "d.get('cwd','')")
-      case "$(git -C "${CWD:-.}" symbolic-ref --short -q HEAD 2>/dev/null)" in
+      # git -C &lt;dir> push は、cwd ではなく &lt;dir> 側のブランチで判定する
+      REPO=$(printf '%s' "$INPUT" | python3 -c '
+import json, os, re, sys
+d = json.load(sys.stdin)
+p = d.get("cwd") or "."
+m = re.search(r"git((?:\s+(?:-[Cc]\s+\S+|--?[a-zA-Z]\S*))*)\s+push", d["tool_input"]["command"])
+for v in re.findall(r"\s-C\s+(\S+)", m.group(1) if m else ""):
+    p = os.path.join(p, os.path.expanduser(os.path.expandvars(v.strip("\"\x27"))))
+print(p)' 2>/dev/null)
+      case "$(git -C "${REPO:-.}" symbolic-ref --short -q HEAD 2>/dev/null)" in
         main|master) deny "main/master への直接 push は禁止です。PR を作成してください (policies/security.md)" ;;
       esac
     fi
     # .env.example など共有用の雛形は対象外
-    if printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qE '(git[[:space:]]+add|git[[:space:]]+commit)[^|;&amp;]*\.env([[:space:]]|$|\.)'; then
+    if printf '%s' "$GCMD" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qE '(git[[:space:]]+add|git[[:space:]]+commit)[^|;&amp;]*\.env([[:space:];&amp;|).]|$)'; then
       deny ".env を stage / commit しないでください (policies/security.md)"
     fi
-    if printf '%s' "$COMMAND" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]+-[a-zA-Z-]+)*[[:space:]]+["'\'']?(/|~|\$HOME|\$\{HOME\})/?\*?["'\'']?([[:space:]]|$)'; then
+    if printf '%s' "$COMMAND" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]+[^;&amp;|[:space:]]+)*[[:space:]]+["'\'']?(/|~|\$HOME|\$\{HOME\})/?\*?["'\'']?([[:space:];&amp;|)]|$)'; then
       deny "/・~・\$HOME を対象にした再帰削除は禁止です (policies/security.md)"
     fi
     if printf '%s' "$COMMAND" | grep -qiE 'drop[[:space:]]+(table|database)'; then
@@ -268,7 +294,7 @@ case "$EVENT" in
     # git commit 前に品質チェック（check スクリプトを持つプロジェクトでのみ実行）
     # グローバルフックなので、package.json に check が無いリポジトリでは誤爆させない
     # git add ... &amp;&amp; git commit のような連結も対象にする
-    if printf '%s' "$COMMAND" | grep -qE '(^|[;&amp;|][[:space:]]*)git[[:space:]]+commit([[:space:]]|$)'; then
+    if printf '%s' "$GCMD" | grep -qE '(^|[;&amp;|][[:space:]]*)git[[:space:]]+commit([[:space:]]|$)'; then
       if [ -f package.json ] &amp;&amp; grep -qE '"check"[[:space:]]*:' package.json; then
         if ! npm run check >/dev/null 2>&amp;1; then
           deny "npm run check が失敗しています。修正してからコミットしてください。"
