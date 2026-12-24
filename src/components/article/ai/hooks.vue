@@ -171,9 +171,15 @@ print(p)' 2>/dev/null)
 
     WEBHOOK_FILE="$HOME/.claude/slack-webhook"
     [ -f "$WEBHOOK_FILE" ] || exit 0
+    # バックグラウンド処理（長いテストなど）が残っている間の Stop は、完了ではなく待機中として知らせる
+    LABEL="作業完了"
+    if [ "$(json "bool(d.get('background_tasks'))")" = "True" ]; then
+      STATUS="⏳"
+      LABEL="バックグラウンド処理の待機中"
+    fi
     MESSAGE=$(json "str(d.get('last_assistant_message','') or '')[:100]")
     # 本文に " や改行が含まれても壊れないよう、JSON は python で組み立てる
-    PAYLOAD=$(python3 -c "import json,sys; print(json.dumps({'text': sys.argv[1] + ' Claude 作業完了: ' + sys.argv[2]}, ensure_ascii=False))" "$STATUS" "$MESSAGE")
+    PAYLOAD=$(python3 -c "import json,sys; print(json.dumps({'text': sys.argv[1] + ' Claude ' + sys.argv[2] + ': ' + sys.argv[3]}, ensure_ascii=False))" "$STATUS" "$LABEL" "$MESSAGE")
     curl -s -X POST "$(cat "$WEBHOOK_FILE")" \
       -H "Content-Type: application/json" \
       -d "$PAYLOAD" >/dev/null
